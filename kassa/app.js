@@ -724,6 +724,8 @@
     $("loginScreen").classList.add("hidden");
     $("mainScreen").classList.remove("hidden");
     $("accountNaam").textContent = "Ingelogd als " + ctx.naam;
+    $("beheerLink").classList.toggle("hidden", !ctx.is_admin);
+    $("beheerSep").classList.toggle("hidden", !ctx.is_admin);
     vulWorkshops();
     toonProducten();
     toonKlant(); toonWachtrij(); toonNet();

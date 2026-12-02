@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#4338ca">
+  <title>Drankkaart Beheer</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="beheer.css">
+  <script src="config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@2.0.4/dist/qrcode.js"></script>
+</head>
+<body>
+<div class="app wide">
+
+  <header class="topbar">
+    <h1>⚙️ Beheer</h1>
+    <a href="./" class="btn small ghost">← Kassa</a>
+  </header>
+
+  <section id="geenToegang" class="card hidden">
+    <h2>Geen toegang</h2>
+    <p id="geenToegangTekst">Log eerst in via de kassa.</p>
+    <a href="./" class="btn primary">Naar de kassa</a>
+  </section>
+
+  <main id="beheer" class="hidden">
+    <nav class="tabs">
+      <button data-tab="producten" class="tab actief">Producten</button>
+      <button data-tab="klanten" class="tab">Klanten</button>
+      <button data-tab="workshops" class="tab">Workshops</button>
+      <button data-tab="export" class="tab">Export</button>
+    </nav>
+
+    <p id="melding" class="melding hidden"></p>
+
+    <!-- ================= Producten ================= -->
+    <section id="tab-producten" class="tabblad">
+      <div class="card">
+        <div class="row-l">
+          <label for="pWorkshop"><b>Workshop</b></label>
+          <select id="pWorkshop"></select>
+        </div>
+        <details class="ook">
+          <summary>Wijzigingen ook doorvoeren in andere workshops…</summary>
+          <p class="hint">Aangevinkte workshops krijgen dezelfde naam, prijs en instellingen voor het product met dezelfde naam. Bestaat het daar nog niet, dan wordt het toegevoegd.</p>
+          <div id="pOokIn" class="checks"></div>
+        </details>
+      </div>
+
+      <div class="card">
+        <p class="hint" style="margin-top:0">"Groot" = knop bovenaan in de kassa. De rest staat in "Overige dranken". Een product dat uit staat, verdwijnt uit de kassa maar blijft in de geschiedenis.</p>
+        <div id="pLijst" class="plijst"></div>
+        <h2 style="margin-top:16px">Nieuw product</h2>
+        <div class="prow nieuw-prow">
+          <input id="nEmoji" class="emoji-in" placeholder="☕" maxlength="8">
+          <input id="nNaam" class="naam-in" placeholder="Naam">
+          <input id="nPrijs" class="prijs-in" inputmode="decimal" placeholder="€">
+          <label class="chk"><input id="nVaak" type="checkbox" checked> groot</label>
+          <button id="nToevoegen" class="btn small green">Toevoegen</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= Klanten ================= -->
+    <section id="tab-klanten" class="tabblad hidden">
+      <div id="kLijstView">
+        <div class="card">
+          <p id="kSamenvatting" class="samenvatting"></p>
+          <div class="row-l">
+            <input id="kZoek" type="search" placeholder="Zoek op naam of code">
+            <label class="chk"><input id="kInactief" type="checkbox"> ook inactieve</label>
+          </div>
+        </div>
+        <div class="card">
+          <table class="tabel klik">
+            <thead><tr><th>Naam</th><th>Saldo</th><th>Laatst</th></tr></thead>
+            <tbody id="kBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="kDetailView" class="hidden">
+        <button id="kTerug" class="btn small ghost">← Alle klanten</button>
+
+        <div class="card">
+          <div class="klant-kop">
+            <div>
+              <div id="dNaamTitel" class="klant-naam"></div>
+              <div id="dSaldo" class="klant-saldo"></div>
+            </div>
+            <div id="dQr" class="mini-qr"></div>
+          </div>
+          <div class="stack" style="margin-top:10px">
+            <div class="row-l">
+              <input id="dNaam" placeholder="Naam">
+              <label class="chk"><input id="dActief" type="checkbox"> actief</label>
+              <button id="dOpslaan" class="btn small primary">Opslaan</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Saldo corrigeren</h2>
+          <div class="stack">
+            <div class="row">
+              <input id="cBedrag" inputmode="decimal" placeholder="Bedrag in €">
+              <select id="cWorkshop"></select>
+            </div>
+            <input id="cOms" placeholder="Omschrijving (bv. correctie, terugbetaald)">
+            <div class="row">
+              <button id="cAf" class="btn red">Afboeken</button>
+              <button id="cOp" class="btn green">Opladen</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Kaarten / codes</h2>
+          <ul id="dCodes" class="list"></ul>
+          <p class="hint">Kaart verloren? Ontkoppel de code. De klant blijft bestaan en is vindbaar op naam in de kassa. Een nieuwe kaart koppel je in de kassa met "Koppel aan bestaande klant".</p>
+        </div>
+
+        <div class="card">
+          <h2>Saldolink voor de klant</h2>
+          <a id="dLink" target="_blank" rel="noopener" class="linkje"></a>
+          <div class="row" style="margin-top:8px">
+            <button id="dKopieer" class="btn small ghost">Kopieer link</button>
+            <button id="dNieuwToken" class="btn small ghost">Nieuwe link maken</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Laatste transacties</h2>
+          <table class="tabel">
+            <thead><tr><th>Wanneer</th><th>Wat</th><th>Bedrag</th><th>Saldo</th></tr></thead>
+            <tbody id="dTrans"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= Workshops ================= -->
+    <section id="tab-workshops" class="tabblad hidden">
+      <div class="card">
+        <p class="hint" style="margin-top:0">Een workshop die uit staat, verschijnt niet meer in de kassa. De geschiedenis blijft bewaard.</p>
+        <div id="wLijst" class="stack"></div>
+      </div>
+      <div class="card">
+        <h2>Nieuwe workshop</h2>
+        <div class="stack">
+          <input id="wNaam" placeholder="Naam van de workshop">
+          <div class="row-l">
+            <label for="wKopie">Producten kopiëren van</label>
+            <select id="wKopie"></select>
+          </div>
+          <button id="wToevoegen" class="btn green">Workshop toevoegen</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= Export ================= -->
+    <section id="tab-export" class="tabblad hidden">
+      <div class="card">
+        <h2>Transacties</h2>
+        <div class="stack">
+          <div class="row">
+            <label class="veld">Van<input id="eVan" type="date"></label>
+            <label class="veld">Tot en met<input id="eTot" type="date"></label>
+          </div>
+          <select id="eWorkshop"></select>
+          <button id="eTrans" class="btn primary">Download transacties (CSV)</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Klanten</h2>
+        <p class="hint" style="margin-top:0">Naam, saldo en saldolink van alle klanten. Handig als back-up of om links door te sturen.</p>
+        <button id="eKlanten" class="btn primary">Download klantenlijst (CSV)</button>
+      </div>
+      <div class="card">
+        <h2>QR-stickers</h2>
+        <p class="hint" style="margin-top:0">Download de klantenlijst en plak ze in de stickerpagina, of maak lege stickers voor nieuwe kaarten.</p>
+        <a href="../stickers/qr-stickers.html" target="_blank" class="btn ghost">Naar de stickerpagina</a>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="beheer.js"></script>
+</body>
+</html>

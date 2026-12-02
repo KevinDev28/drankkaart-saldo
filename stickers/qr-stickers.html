@@ -56,7 +56,7 @@
   <input type="text" id="baseUrl" value="https://kevindev28.github.io/drankkaart-saldo/saldo.html">
 
   <h2>1. Bestaande klanten</h2>
-  <p class="hint">Selecteer in de Google Sheet, tab <b>Klanten</b>, de kolommen A tot en met E (Klant-ID, Naam, Saldo, Token, Publieke link), kopieer en plak ze hieronder. De kopregel mag mee.</p>
+  <p class="hint">Selecteer in de Google Sheet, tab <b>Klanten</b>, de kolommen A tot en met E (Klant-ID, Naam, Saldo, Token, Publieke link), kopieer en plak ze hieronder. De kopregel mag mee. Je kan ook de inhoud van de klantenlijst (CSV) uit het beheerscherm plakken.</p>
   <textarea id="paste" placeholder="04BE5F394F6180	Jan Peeters	12,50	YkVIXnzgRp	https://…"></textarea>
 
   <h2>2. Lege stickers voor nieuwe kaarten</h2>
@@ -111,7 +111,7 @@
     const rows = [], skipped = [];
     $("paste").value.split(/\r?\n/).forEach((line, i) => {
       if (!line.trim()) return;
-      const cols = line.split(line.includes("\t") ? "\t" : /;|,(?=\S)/).map(c => c.trim());
+      const cols = line.split(line.includes("\t") ? "\t" : line.includes(";") ? ";" : ",").map(c => c.trim().replace(/^"|"$/g, ""));
       const [id, naam, , token, link] = cols;
       if (!id || /klant/i.test(id)) return; // kopregel
       if (!token) { skipped.push(id); return; }
