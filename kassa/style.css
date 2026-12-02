@@ -103,3 +103,10 @@ table.shift td { padding: 3px 0; border-top: 1px solid #f3f4f6; }
 .shift-totaal { text-align: right; font-weight: 700; margin: 8px 0 0; font-size: .9rem; }
 
 .foot { text-align: center; font-size: .85rem; color: #6b7280; }
+
+.zoeklijst { list-style: none; margin: -4px 0 10px; padding: 0; border: 1px solid #e5e7eb; border-radius: 12px; overflow: hidden; }
+.zoeklijst li { display: flex; justify-content: space-between; gap: 8px; padding: 12px; border-top: 1px solid #f3f4f6; cursor: pointer; background: #fff; }
+.zoeklijst li:first-child { border-top: 0; }
+.zoeklijst li:active { background: #eef2ff; }
+.zoeklijst .z-saldo { color: #6b7280; white-space: nowrap; }
+.zoeklijst .leeg { color: #9ca3af; cursor: default; }

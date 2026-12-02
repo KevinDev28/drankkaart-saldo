@@ -489,3 +489,27 @@ from (values
   ('Cristal 0,0%', '', 3.20, 52), ('Affligem 0,0%', '', 4.90, 53),
   ('Desperados 0,0%', '', 4.90, 54), ('Ypra 0,3%', '', 4.90, 55)
 ) as p(naam, emoji, prijs, volgorde);
+
+-- ---------------------------------------------------------------------
+-- Kassa: klant zoeken op naam (kaart vergeten)
+-- ---------------------------------------------------------------------
+create function public.klant_zoeken_naam(p_zoek text)
+returns json
+language plpgsql stable security definer set search_path = public, pg_temp
+as $$
+declare
+  acc public.accounts := public._account();
+  v   text := lower(trim(coalesce(p_zoek, '')));
+begin
+  if length(v) < 2 then return '[]'::json; end if;
+  v := replace(replace(replace(v, '\', '\\'), '%', '\%'), '_', '\_');
+  return coalesce((
+    select json_agg(json_build_object('id', k.id, 'naam', k.naam, 'saldo', k.saldo, 'token', k.token) order by k.naam)
+    from (select * from public.klanten
+          where actief and lower(naam) like '%' || v || '%'
+          order by (lower(naam) like v || '%') desc, naam
+          limit 15) k), '[]'::json);
+end $$;
+
+revoke execute on function public.klant_zoeken_naam(text) from public, anon;
+grant execute on function public.klant_zoeken_naam(text) to authenticated;

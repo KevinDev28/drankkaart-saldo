@@ -253,6 +253,7 @@
     const nu = Date.now();
     if (code === laatsteScan.code && nu - laatsteScan.t < 2500) return;
     laatsteScan = { code, t: nu };
+    sluitZoekLijst();
     piep(); flits();
 
     // 1) Wachten we op de "andere" code van een bestaande klant om te koppelen?
@@ -368,13 +369,77 @@
   }
   $("linkSluitBtn").addEventListener("click", () => $("linkPanel").classList.add("hidden"));
 
+  // ------------------------------------------------------------------
+  // Zoeken: kaartcode of naam (kaart vergeten)
+  // ------------------------------------------------------------------
+  const isNfcCode = v => /^[0-9A-F]{8,20}$/i.test(v);
+  const isCode = v => isNfcCode(v) || /^QR[A-Z0-9]{6,}$/i.test(v) || /^https?:\/\//i.test(v);
+  let zoekTimer = null, zoekNr = 0;
+
+  function sluitZoekLijst() { $("zoekLijst").classList.add("hidden"); $("zoekLijst").innerHTML = ""; }
+
+  function kiesKlant(k) {
+    sluitZoekLijst();
+    $("codeInput").value = "";
+    $("codeInput").blur();
+    sluitPanelen(); koppelVoor = null;
+    klant = { id: k.id, naam: k.naam, saldo: Number(k.saldo), token: k.token, offline: !!k.offline };
+    bewaarInCache(k.id, klant);
+    toonKlant();
+    zetStatus(k.offline ? "Gekozen uit het geheugen (offline)." : "Klant gekozen op naam.", "");
+  }
+
+  function toonZoekResultaten(lijst, offline) {
+    const ul = $("zoekLijst"); ul.innerHTML = "";
+    if (!lijst.length) {
+      const li = document.createElement("li"); li.className = "leeg";
+      li.textContent = offline ? "Niets gevonden in het geheugen (offline)." : "Geen klant gevonden.";
+      ul.appendChild(li);
+    }
+    lijst.forEach(k => {
+      const li = document.createElement("li");
+      const n = document.createElement("span"); n.textContent = k.naam;
+      const s = document.createElement("span"); s.className = "z-saldo"; s.textContent = euro(k.saldo);
+      li.append(n, s);
+      li.addEventListener("click", () => kiesKlant({ ...k, offline }));
+      ul.appendChild(li);
+    });
+    ul.classList.remove("hidden");
+  }
+
+  async function zoekOpNaam(v) {
+    const nr = ++zoekNr;
+    try {
+      const lijst = await rpc("klant_zoeken_naam", { p_zoek: v });
+      if (nr === zoekNr) toonZoekResultaten(lijst, false);
+    } catch (e) {
+      if (!(e instanceof NetwerkFout)) { if (nr === zoekNr) zetStatus(foutTekst(e), "err"); return; }
+      // Offline: zoeken in de klanten die al eens op dit toestel gescand werden
+      const z = v.toLowerCase(), gezien = new Set(), lijst = [];
+      Object.values(cache).forEach(k => {
+        if (!gezien.has(k.id) && k.naam.toLowerCase().includes(z)) { gezien.add(k.id); lijst.push(k); }
+      });
+      lijst.sort((a, b) => a.naam.localeCompare(b.naam));
+      if (nr === zoekNr) toonZoekResultaten(lijst.slice(0, 15), true);
+    }
+  }
+
+  $("codeInput").addEventListener("input", () => {
+    clearTimeout(zoekTimer);
+    const v = $("codeInput").value.trim();
+    if (v.length < 2 || isCode(v)) { zoekNr++; sluitZoekLijst(); return; }
+    zoekTimer = setTimeout(() => zoekOpNaam(v), 250);
+  });
+
   $("codeForm").addEventListener("submit", ev => {
     ev.preventDefault();
     const v = $("codeInput").value.trim();
     if (!v) return;
+    if (!isCode(v)) { clearTimeout(zoekTimer); zoekOpNaam(v); return; }
     $("codeInput").value = "";
+    sluitZoekLijst();
     laatsteScan = { code: null, t: 0 };
-    verwerkScan(/^[0-9A-F]{8,20}$/i.test(v) ? v.toUpperCase() : v, /^[0-9A-F]{8,20}$/i.test(v) ? "nfc" : "qr");
+    verwerkScan(isNfcCode(v) ? v.toUpperCase() : v, isNfcCode(v) ? "nfc" : "qr");
   });
 
   // ------------------------------------------------------------------
