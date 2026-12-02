@@ -3,8 +3,8 @@
 | Map / bestand | Wat |
 |---|---|
 | `kassa/` | De kassa (iPhone, iPad, laptop). Instellingen in `kassa/config.js`. |
-| `saldo.html` | Huidige saldopagina voor klanten (nog via Google Sheets). |
-| `saldo-nieuw.html` | Nieuwe saldopagina (Supabase). Wordt `saldo.html` op de dag van de overstap. |
+| `saldo.html` | Saldopagina voor klanten (Supabase). |
+| `saldo-oud.html` | Oude saldopagina via Google Sheets (niet meer in gebruik). |
 | `nfc-helper/` | Laptop met ACR122U: `cd nfc-helper && npm install && node nfc-helper.js` → open http://localhost:3000 |
 | `supabase/` | Database: `01_database.sql`, `02_account_koppelen.sql`, `03_beheer.sql`, `04_cash.sql`. |
 | `kassa/beheer.html` | Beheerscherm (alleen beheerders): producten, prijzen, workshops, klanten, export. |
