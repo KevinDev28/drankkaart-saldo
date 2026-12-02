@@ -192,6 +192,7 @@
   // Klant
   // ------------------------------------------------------------------
   let klant = null;          // { id, naam, saldo, token, offline, onbekend }
+  let cash = null;           // cashverkoop bezig: { bedrag, items }
   let nieuw = null;          // onbekende kaart: { code, soort, token, extra: {code, soort, token} }
   let koppelVoor = null;     // code die aan een bestaande klant gekoppeld moet worden
 
@@ -204,6 +205,17 @@
 
   function toonKlant() {
     const box = $("klantBox");
+    $("cashBtn").classList.toggle("aan", !!cash);
+    $("cashBtn").textContent = cash ? "💶 Cash stoppen" : "💶 Cash";
+    $("cashVolgendeBtn").classList.toggle("hidden", !cash || cash.items === 0);
+    if (cash) {
+      box.className = "klant cash";
+      $("klantNaam").textContent = "💶 Cashverkoop";
+      $("klantSaldo").textContent = "Te betalen " + euro(cash.bedrag);
+      $("klantSaldo").className = "klant-saldo";
+      $("klantExtra").textContent = cash.items ? `${cash.items} item(s) – tik "Volgende cash-klant" na betaling` : "Tik op de producten die cash betaald worden";
+      return;
+    }
     if (!klant) {
       box.className = "klant empty";
       $("klantNaam").textContent = "Scan een kaart";
@@ -254,6 +266,7 @@
     if (code === laatsteScan.code && nu - laatsteScan.t < 2500) return;
     laatsteScan = { code, t: nu };
     sluitZoekLijst();
+    cash = null;
     piep(); flits();
 
     // 1) Wachten we op de "andere" code van een bestaande klant om te koppelen?
@@ -382,7 +395,7 @@
     sluitZoekLijst();
     $("codeInput").value = "";
     $("codeInput").blur();
-    sluitPanelen(); koppelVoor = null;
+    sluitPanelen(); koppelVoor = null; cash = null;
     klant = { id: k.id, naam: k.naam, saldo: Number(k.saldo), token: k.token, offline: !!k.offline };
     bewaarInCache(k.id, klant);
     toonKlant();
@@ -431,6 +444,17 @@
     zoekTimer = setTimeout(() => zoekOpNaam(v), 250);
   });
 
+  $("cashBtn").addEventListener("click", () => {
+    if (cash) { cash = null; toonKlant(); zetStatus(""); return; }
+    sluitPanelen(); sluitZoekLijst(); koppelVoor = null; klant = null;
+    cash = { bedrag: 0, items: 0 };
+    toonKlant(); zetStatus("");
+  });
+  $("cashVolgendeBtn").addEventListener("click", () => {
+    cash = { bedrag: 0, items: 0 };
+    toonKlant(); zetStatus("");
+  });
+
   $("codeForm").addEventListener("submit", ev => {
     ev.preventDefault();
     const v = $("codeInput").value.trim();
@@ -446,6 +470,7 @@
   // Boeken (via wachtrij)
   // ------------------------------------------------------------------
   function magBoeken() {
+    if (cash) { zetStatus("Opladen of een manueel bedrag kan niet bij een cashverkoop. Scan eerst een kaart.", "err"); return false; }
     if (!klant) { zetStatus("Scan eerst een kaart.", "err"); return false; }
     if (!workshop()) { zetStatus("Kies eerst een workshop.", "err"); return false; }
     return true;
@@ -463,12 +488,24 @@
     q.push(item);
     LS.set(K.queue, q);
     // Direct tonen (verwacht saldo); de server bevestigt daarna het echte saldo
-    if (klant && klant.saldo !== null && klant.saldo !== undefined) klant.saldo = Math.round((Number(klant.saldo) + item.bedrag) * 100) / 100;
+    if (item.soort !== "cash" && klant && klant.id === item.klantId && klant.saldo !== null && klant.saldo !== undefined) klant.saldo = Math.round((Number(klant.saldo) + item.bedrag) * 100) / 100;
     toonKlant(); toonNet(); toonWachtrij();
     verstuurWachtrij();
   }
 
   function boekProduct(p) {
+    if (cash) {
+      if (!workshop()) { zetStatus("Kies eerst een workshop.", "err"); return; }
+      const bedrag = Number(p.prijs);
+      cash.bedrag = Math.round((cash.bedrag + bedrag) * 100) / 100; cash.items++;
+      zetInWachtrij({
+        id: uuid(), soort: "cash", klantId: null, klantNaam: "Cash", workshopId,
+        label: p.naam, bedrag, tijd: new Date().toISOString(),
+        args: { p_product_id: p.id, p_aantal: 1 }
+      });
+      zetStatus(`💶 ${p.naam} – ${euro(p.prijs)} cash`, "ok");
+      return;
+    }
     if (!magBoeken()) return;
     const bedrag = -Number(p.prijs);
     if (!bevestigTekort(bedrag)) return;
@@ -520,9 +557,8 @@
         if (!q.length) break;
         const item = q[0];
         try {
-          const r = item.soort === "product"
-            ? await rpc("boek_product", { p_client_id: item.id, ...item.args })
-            : await rpc("boek_bedrag", { p_client_id: item.id, ...item.args });
+          const fn = item.soort === "product" ? "boek_product" : item.soort === "cash" ? "boek_cash" : "boek_bedrag";
+          const r = await rpc(fn, { p_client_id: item.id, ...item.args });
           laatstOnline = true;
           verwijderUitWachtrij(item.id);
           gelukt++;
@@ -585,13 +621,14 @@
       let aantal = 0;
       s.producten.forEach(p => {
         const tr = document.createElement("tr");
-        [p.omschrijving, p.aantal, euro(p.omzet)].forEach(v => { const td = document.createElement("td"); td.textContent = v; tr.appendChild(td); });
+        [p.omschrijving, p.aantal_cash ? `${p.aantal} (${p.aantal_cash} cash)` : p.aantal, euro(p.omzet)].forEach(v => { const td = document.createElement("td"); td.textContent = v; tr.appendChild(td); });
         body.appendChild(tr);
         aantal += p.aantal;
       });
       if (!s.producten.length) body.innerHTML = '<tr><td colspan="3" style="color:#9ca3af">Nog niets verkocht vandaag.</td></tr>';
       $("shiftTotaal").textContent = `${aantal} items · ${euro(s.totaal_producten)}`;
       const extra = [];
+      if (Number(s.totaal_cash)) extra.push(`Waarvan cash: ${euro(s.totaal_cash)} (${s.aantal_cash} items) · met kaart: ${euro(s.totaal_kaart)}`);
       if (Number(s.totaal_opgeladen)) extra.push(`Opgeladen vandaag: ${euro(s.totaal_opgeladen)}`);
       if (s.manueel.length) extra.push(`Manuele boekingen: ${s.manueel.map(m => `${m.omschrijving} (${euro(m.bedrag)})`).join(", ")}`);
       const wacht = LS.get(K.queue, []).filter(i => i.workshopId === workshopId).length;

@@ -110,3 +110,8 @@ table.shift td { padding: 3px 0; border-top: 1px solid #f3f4f6; }
 .zoeklijst li:active { background: #eef2ff; }
 .zoeklijst .z-saldo { color: #6b7280; white-space: nowrap; }
 .zoeklijst .leeg { color: #9ca3af; cursor: default; }
+
+.klant.cash { background: #fef3c7; }
+.klant.cash .klant-saldo { color: #92400e; }
+#cashBtn.aan { background: #f59e0b; color: #fff; }
+.cash-volgende { display: block; width: 100%; margin-top: 8px; }
