@@ -205,6 +205,7 @@
 
   function toonKlant() {
     const box = $("klantBox");
+    $("linkBtn").classList.toggle("hidden", !!cash || !klant || !klant.token);
     $("cashBtn").classList.toggle("aan", !!cash);
     $("cashBtn").textContent = cash ? "💶 Cash stoppen" : "💶 Cash";
     $("cashVolgendeBtn").classList.toggle("hidden", !cash || cash.items === 0);
@@ -375,12 +376,30 @@
   }
   function toonSaldoLink(k) {
     const link = saldoLink(k);
+    huidigeLink = { url: link, naam: k.naam };
+    $("linkTitel").textContent = `Saldolink voor ${k.naam} – laat de klant deze QR scannen met de eigen gsm:`;
+    $("linkDeelBtn").classList.toggle("hidden", !navigator.share);
     const qr = qrcode(0, "M"); qr.addData(link); qr.make();
     $("linkQr").innerHTML = qr.createSvgTag({ cellSize: 4, margin: 8, scalable: true });
     $("linkUrl").href = link; $("linkUrl").textContent = link;
     $("linkPanel").classList.remove("hidden");
   }
+  let huidigeLink = null;
   $("linkSluitBtn").addEventListener("click", () => $("linkPanel").classList.add("hidden"));
+  $("linkBtn").addEventListener("click", () => {
+    if (!klant || !klant.token) return;
+    if (!$("linkPanel").classList.contains("hidden")) { $("linkPanel").classList.add("hidden"); return; }
+    toonSaldoLink(klant);
+  });
+  $("linkKopieerBtn").addEventListener("click", async () => {
+    if (!huidigeLink) return;
+    try { await navigator.clipboard.writeText(huidigeLink.url); zetStatus("🔗 Link gekopieerd.", "ok"); }
+    catch (e) { zetStatus("Kopiëren lukt niet in deze browser – houd de link ingedrukt om te kopiëren.", "err"); }
+  });
+  $("linkDeelBtn").addEventListener("click", async () => {
+    if (!huidigeLink) return;
+    try { await navigator.share({ title: "Mijn drankkaart", text: `Saldo drankkaart ${huidigeLink.naam}`, url: huidigeLink.url }); } catch (e) { /* geannuleerd */ }
+  });
 
   // ------------------------------------------------------------------
   // Zoeken: kaartcode of naam (kaart vergeten)

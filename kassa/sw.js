@@ -1,7 +1,7 @@
 // Zorgt dat de kassa ook opent zonder verbinding.
 // Eigen bestanden: eerst netwerk (zodat updates meteen binnenkomen), anders uit de cache.
 // Bibliotheken van het CDN: uit de cache (versies liggen vast).
-const CACHE = "kassa-v4";
+const CACHE = "kassa-v5";
 const EIGEN = ["./", "index.html", "app.js", "style.css", "config.js", "manifest.json"];
 const CDN = [
   "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js",

@@ -115,3 +115,8 @@ table.shift td { padding: 3px 0; border-top: 1px solid #f3f4f6; }
 .klant.cash .klant-saldo { color: #92400e; }
 #cashBtn.aan { background: #f59e0b; color: #fff; }
 .cash-volgende { display: block; width: 100%; margin-top: 8px; }
+
+#linkBtn { display: inline-block; margin-top: 6px; font-size: .8rem; color: #4f46e5; text-decoration: none; }
+#linkBtn.hidden { display: none; }
+.linkpanel .row { justify-content: center; }
+.linkpanel .row > * { flex: 0 0 auto; }
