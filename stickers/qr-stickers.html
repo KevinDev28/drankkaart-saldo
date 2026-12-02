@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Drankkaart – QR-stickers</title>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@2.0.4/dist/qrcode.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, "Segoe UI", sans-serif; background: #f3f4f6; color: #1f2937; }
+    .panel { max-width: 900px; margin: 24px auto; background: white; border-radius: 16px; padding: 24px;
+             box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+    h1 { margin: 0 0 4px; color: #4338ca; font-size: 1.4rem; }
+    h2 { font-size: 1.05rem; margin: 22px 0 8px; }
+    p.hint { color: #6b7280; margin: 4px 0 10px; font-size: .9rem; }
+    textarea { width: 100%; height: 140px; font-family: ui-monospace, Menlo, monospace; font-size: .8rem;
+               border: 1px solid #d1d5db; border-radius: 10px; padding: 10px; }
+    input[type=text], input[type=number] { border: 1px solid #d1d5db; border-radius: 8px; padding: 8px; font-size: .95rem; }
+    input[type=text] { width: 100%; }
+    input[type=number] { width: 90px; }
+    .row { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
+    label { font-size: .9rem; }
+    button { border: 0; border-radius: 10px; padding: 10px 16px; font-size: .95rem; font-weight: 600;
+             background: #4f46e5; color: white; cursor: pointer; }
+    button.secondary { background: #e5e7eb; color: #1f2937; }
+    .msg { font-size: .9rem; margin-top: 8px; }
+    .msg.warn { color: #b45309; }
+    #newList { height: 90px; }
+
+    /* ---------- Stickerblad ---------- */
+    .sheet { max-width: 900px; margin: 0 auto 40px; background: white; padding: 10mm; }
+    .grid { display: flex; flex-wrap: wrap; gap: var(--gap); }
+    .sticker {
+      width: var(--size); text-align: center; break-inside: avoid; page-break-inside: avoid;
+      outline: 0.2mm dashed #cbd5e1; padding: 1.5mm;
+    }
+    .sticker svg { width: 100%; height: auto; display: block; }
+    .sticker .name { font-size: 7pt; line-height: 1.1; margin-top: 1mm; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sheet.nocut .sticker { outline: none; }
+
+    @media print {
+      @page { size: A4; margin: 10mm; }
+      body { background: white; }
+      .panel { display: none; }
+      .sheet { margin: 0; padding: 0; max-width: none; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="panel">
+  <h1>☕ QR-stickers voor drankkaarten</h1>
+  <p class="hint">Elke QR bevat de publieke saldolink van de klant. De kassa haalt er de kaart-ID uit, en een klant die de QR met zijn eigen camera scant, ziet meteen zijn saldo.</p>
+
+  <label>Basislink van de saldopagina</label>
+  <input type="text" id="baseUrl" value="https://kevindev28.github.io/drankkaart-saldo/saldo.html">
+
+  <h2>1. Bestaande klanten</h2>
+  <p class="hint">Selecteer in de Google Sheet, tab <b>Klanten</b>, de kolommen A tot en met E (Klant-ID, Naam, Saldo, Token, Publieke link), kopieer en plak ze hieronder. De kopregel mag mee.</p>
+  <textarea id="paste" placeholder="04BE5F394F6180	Jan Peeters	12,50	YkVIXnzgRp	https://…"></textarea>
+
+  <h2>2. Lege stickers voor nieuwe kaarten</h2>
+  <p class="hint">Hiermee maak je vooraf stickers met een nieuwe ID en token. De eerste keer dat je zo'n kaart in de kassa scant, vraagt de kassa een naam en registreert ze de kaart. Zo kan je net als vroeger gewoon een kaartje meegeven.</p>
+  <div class="row">
+    <label>Aantal <input type="number" id="newCount" value="0" min="0" max="500"></label>
+    <button class="secondary" id="genBtn">Maak nieuwe codes</button>
+  </div>
+  <textarea id="newList" readonly placeholder="Hier verschijnen de nieuwe ID's en tokens (bewaar deze lijst als controle)."></textarea>
+
+  <h2>3. Afdrukken</h2>
+  <div class="row">
+    <label>Stickerbreedte (mm) <input type="number" id="size" value="25" min="15" max="60"></label>
+    <label>Tussenruimte (mm) <input type="number" id="gap" value="3" min="0" max="15"></label>
+    <label><input type="checkbox" id="showName" checked> Naam onder de QR</label>
+    <label><input type="checkbox" id="cutLines" checked> Snijlijntjes</label>
+  </div>
+  <div class="row">
+    <button id="buildBtn">Toon stickers</button>
+    <button class="secondary" onclick="window.print()">Afdrukken</button>
+  </div>
+  <div class="msg" id="msg"></div>
+</div>
+
+<div class="sheet" id="sheet"><div class="grid" id="grid"></div></div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  let newCards = [];
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  function randomCode(len, alphabet) {
+    const out = [], buf = new Uint32Array(len);
+    crypto.getRandomValues(buf);
+    for (let i = 0; i < len; i++) out.push(alphabet[buf[i] % alphabet.length]);
+    return out.join("");
+  }
+  const TOKEN_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+  const ID_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+  function buildLink(id, token) {
+    const url = new URL($("baseUrl").value.trim());
+    url.searchParams.set("id", id);
+    url.searchParams.set("token", token);
+    return url.toString();
+  }
+
+  function parsePaste() {
+    const rows = [], skipped = [];
+    $("paste").value.split(/\r?\n/).forEach((line, i) => {
+      if (!line.trim()) return;
+      const cols = line.split(line.includes("\t") ? "\t" : /;|,(?=\S)/).map(c => c.trim());
+      const [id, naam, , token, link] = cols;
+      if (!id || /klant/i.test(id)) return; // kopregel
+      if (!token) { skipped.push(id); return; }
+      rows.push({ id, naam: naam || "", link: buildLink(id, token) });
+    });
+    return { rows, skipped };
+  }
+
+  $("genBtn").addEventListener("click", () => {
+    const n = Math.max(0, Math.min(500, parseInt($("newCount").value, 10) || 0));
+    newCards = [];
+    for (let i = 0; i < n; i++) {
+      const id = "QR" + randomCode(8, ID_CHARS);
+      const token = randomCode(10, TOKEN_CHARS);
+      newCards.push({ id, naam: "", token, link: buildLink(id, token) });
+    }
+    $("newList").value = newCards.length
+      ? "ID\tToken\n" + newCards.map(c => c.id + "\t" + c.token).join("\n")
+      : "";
+  });
+
+  function build() {
+    const { rows, skipped } = parsePaste();
+    const all = rows.concat(newCards.map(c => ({ id: c.id, naam: "", link: buildLink(c.id, c.token) })));
+    const showName = $("showName").checked;
+
+    document.documentElement.style.setProperty("--size", $("size").value + "mm");
+    document.documentElement.style.setProperty("--gap", $("gap").value + "mm");
+    $("sheet").classList.toggle("nocut", !$("cutLines").checked);
+
+    $("grid").innerHTML = all.map(card => {
+      const qr = qrcode(0, "M");
+      qr.addData(card.link);
+      qr.make();
+      const svg = qr.createSvgTag({ cellSize: 4, margin: 8, scalable: true });
+      const label = showName ? `<div class="name">${esc(card.naam || " ")}</div>` : "";
+      return `<div class="sticker">${svg}${label}</div>`;
+    }).join("");
+
+    const msg = [];
+    msg.push(`${all.length} stickers klaar (${rows.length} bestaande klanten, ${newCards.length} nieuwe).`);
+    if (skipped.length) msg.push(`Overgeslagen zonder token: ${skipped.join(", ")}.`);
+    $("msg").textContent = msg.join(" ");
+    $("msg").className = "msg" + (skipped.length ? " warn" : "");
+  }
+
+  $("buildBtn").addEventListener("click", build);
+</script>
+</body>
+</html>

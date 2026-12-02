@@ -1,0 +1,14 @@
+{
+  "name": "drankkaart-nfc-helper",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Toont de kassa op localhost en stuurt NFC-kaarten van de ACR122U door",
+  "main": "nfc-helper.js",
+  "scripts": {
+    "start": "node nfc-helper.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "pcsclite": "^1.0.1"
+  }
+}

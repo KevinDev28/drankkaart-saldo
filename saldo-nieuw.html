@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <title>Mijn Drankkaart Saldo</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="kassa/config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
+  <style>
+    body {
+      font-family: -apple-system, "Segoe UI", sans-serif;
+      background: linear-gradient(135deg, #74b9ff, #a29bfe);
+      color: #2c3e50; text-align: center; padding: 2em 1em; margin: 0; min-height: 100vh; box-sizing: border-box;
+    }
+    .card { background: #fff; border-radius: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); padding: 25px; max-width: 400px; margin: 1em auto; }
+    h1 { margin: 0 0 .2em; }
+    h2 { margin-top: 0; color: #0984e3; }
+    .saldo { font-size: 2.2em; font-weight: bold; color: #27ae60; margin: 0.3em 0; }
+    .saldo.laag { color: #e67e22; } .saldo.negatief { color: #c0392b; }
+    .loader { border: 6px solid #f3f3f3; border-top: 6px solid #3498db; border-radius: 50%; width: 40px; height: 40px;
+              animation: spin 1s linear infinite; margin: 40px auto; }
+    @keyframes spin { 100% { transform: rotate(360deg); } }
+    h3 { margin: 1.5em 0 .5em; font-size: 16px; }
+    ul { text-align: left; list-style: none; padding: 0; margin: 10px 0 0; }
+    li { background: #f4f6f8; margin: 5px 0; padding: 10px; border-radius: 10px; font-size: 14px; display: flex; justify-content: space-between; gap: 8px; }
+    li .wat { display: flex; flex-direction: column; gap: 2px; }
+    li .small { font-size: 12px; color: #666; }
+    li .bedrag { font-weight: 600; white-space: nowrap; }
+    li .bedrag.min { color: #c0392b; } li .bedrag.plus { color: #27ae60; }
+    .error { color: #c0392b; margin-top: 1em; }
+    footer { margin-top: 20px; font-size: 12px; color: #34495e; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Mijn Drankkaart</h1>
+    <div id="loader" class="loader"></div>
+    <div id="data" style="display:none;">
+      <h2 id="naam"></h2>
+      <p class="saldo" id="saldo"></p>
+      <h3>Laatste transacties</h3>
+      <ul id="transacties"></ul>
+    </div>
+    <p id="error" class="error"></p>
+  </div>
+  <footer>© <span id="jaar"></span> Drankkaart Systeem Coach Kevin</footer>
+
+  <script>
+    (async () => {
+      const cfg = window.DRANKKAART_CONFIG || {};
+      const params = new URLSearchParams(location.search);
+      const id = params.get("id"), token = params.get("token");
+      const $ = s => document.getElementById(s);
+      $("jaar").textContent = new Date().getFullYear();
+
+      const euro = v => "€" + Number(v || 0).toFixed(2).replace(".", ",");
+      const datum = s => new Date(s).toLocaleString("nl-BE", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
+      const fout = t => { $("loader").style.display = "none"; $("error").textContent = t; };
+
+      if (!id || !token) return fout("Ongeldige link. Neem contact op met je coach.");
+      if (!cfg.supabaseUrl || !window.supabase) return fout("Deze pagina is tijdelijk niet beschikbaar.");
+
+      try {
+        const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey, { auth: { persistSession: false } });
+        const { data, error } = await sb.rpc("publiek_saldo", { p_id: id, p_token: token });
+        if (error) throw error;
+        if (!data || !data.gevonden) return fout("Kaart niet gevonden of ongeldige link.");
+
+        $("naam").textContent = data.naam;
+        const s = Number(data.saldo);
+        $("saldo").textContent = euro(s);
+        $("saldo").className = "saldo" + (s < 0 ? " negatief" : s < 2 ? " laag" : "");
+
+        const ul = $("transacties");
+        if (!data.transacties.length) {
+          const li = document.createElement("li"); li.textContent = "Nog geen transacties."; ul.appendChild(li);
+        }
+        data.transacties.forEach(t => {
+          const li = document.createElement("li");
+          const wat = document.createElement("span"); wat.className = "wat";
+          const titel = document.createElement("span");
+          titel.textContent = (t.aantal > 1 ? t.aantal + "× " : "") + (t.omschrijving || (t.bedrag > 0 ? "Opladen" : "Transactie"));
+          const klein = document.createElement("span"); klein.className = "small";
+          klein.textContent = datum(t.datum_tijd) + " · saldo daarna " + euro(t.nieuw_saldo);
+          wat.append(titel, klein);
+          const b = document.createElement("span");
+          b.className = "bedrag " + (t.bedrag < 0 ? "min" : "plus");
+          b.textContent = (t.bedrag > 0 ? "+" : "−") + euro(Math.abs(t.bedrag));
+          li.append(wat, b);
+          ul.appendChild(li);
+        });
+        $("loader").style.display = "none";
+        $("data").style.display = "block";
+      } catch (e) {
+        console.error(e);
+        fout("Er is iets misgegaan bij het ophalen van de gegevens. Probeer later opnieuw.");
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Kassa">
+  <meta name="theme-color" content="#4338ca">
+  <link rel="manifest" href="manifest.json">
+  <title>Drankkaart Kassa</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@2.0.4/dist/qrcode.js"></script>
+</head>
+<body>
+<div class="app">
+
+  <header class="topbar">
+    <h1>☕ Drankkaart Kassa</h1>
+    <div class="topbar-right">
+      <span id="netStatus" class="pill">…</span>
+    </div>
+  </header>
+
+  <!-- ============ Melding als config ontbreekt ============ -->
+  <section id="configScreen" class="card hidden">
+    <h2>Nog niet ingesteld</h2>
+    <p>Vul in <code>kassa/config.js</code> de Supabase-URL en de publishable key in.</p>
+  </section>
+
+  <!-- ============ Login ============ -->
+  <section id="loginScreen" class="card hidden">
+    <h2>Inloggen</h2>
+    <form id="loginForm" class="stack">
+      <input id="loginEmail" type="email" autocomplete="username" placeholder="E-mailadres" required>
+      <input id="loginPassword" type="password" autocomplete="current-password" placeholder="Wachtwoord" required>
+      <button type="submit" class="btn primary">Inloggen</button>
+      <p id="loginStatus" class="msg"></p>
+    </form>
+    <p class="hint">Je blijft op dit toestel ingelogd tot je uitlogt.</p>
+  </section>
+
+  <!-- ============ Kassa ============ -->
+  <main id="mainScreen" class="hidden">
+
+    <section class="card workshopbar">
+      <label for="workshopSelect">Workshop</label>
+      <select id="workshopSelect"></select>
+    </section>
+
+    <!-- Scannen -->
+    <section class="card">
+      <div class="scan-head">
+        <h2>Kaart</h2>
+        <div class="scan-buttons">
+          <span id="nfcStatus" class="pill hidden"></span>
+          <button id="cameraBtn" class="btn small">📷 Camera aan</button>
+          <button id="switchCamBtn" class="btn small ghost hidden" title="Wissel camera">🔄</button>
+        </div>
+      </div>
+
+      <div id="cameraBox" class="camera hidden">
+        <video id="video" playsinline muted></video>
+        <div id="camFrame" class="frame"></div>
+      </div>
+
+      <form id="codeForm" class="row">
+        <input id="codeInput" type="text" placeholder="Of typ de kaartcode" autocomplete="off" autocapitalize="characters">
+        <button type="submit" class="btn small ghost">Zoek</button>
+      </form>
+
+      <!-- Klantinfo -->
+      <div id="klantBox" class="klant empty">
+        <div class="klant-naam" id="klantNaam">Scan een kaart</div>
+        <div class="klant-saldo" id="klantSaldo"></div>
+        <div class="klant-extra" id="klantExtra"></div>
+      </div>
+      <p id="status" class="status"></p>
+
+      <!-- Onbekende kaart -->
+      <div id="nieuwPanel" class="nieuw hidden">
+        <p><b>Onbekende kaart.</b> Registreer ze als nieuwe klant:</p>
+        <input id="nieuwNaam" type="text" placeholder="Naam van de klant" autocomplete="off">
+        <p id="nieuwExtraInfo" class="hint"></p>
+        <div class="row">
+          <button id="registreerBtn" class="btn green">Kaart registreren</button>
+          <button id="koppelBtn" class="btn ghost">Koppel aan bestaande klant</button>
+        </div>
+        <p id="nieuwStatus" class="msg"></p>
+      </div>
+
+      <!-- Saldolink na registratie -->
+      <div id="linkPanel" class="linkpanel hidden">
+        <p>Saldolink voor de klant – laat de klant deze QR scannen met de eigen gsm:</p>
+        <div id="linkQr" class="linkqr"></div>
+        <a id="linkUrl" target="_blank" rel="noopener"></a>
+        <button id="linkSluitBtn" class="btn small ghost">Sluiten</button>
+      </div>
+    </section>
+
+    <!-- Producten -->
+    <section class="card">
+      <h2>Producten</h2>
+      <div id="productGrid" class="grid"></div>
+      <div id="overigeWrap" class="overige hidden">
+        <button id="overigeToggle" class="overige-toggle" type="button">
+          <span>Overige dranken</span><span id="overigeArrow">▸</span>
+        </button>
+        <div id="overigeGrid" class="grid small hidden"></div>
+      </div>
+    </section>
+
+    <!-- Opladen -->
+    <section class="card">
+      <h2>Opladen</h2>
+      <div class="row">
+        <button class="btn primary" data-oplaad="10">+ €10</button>
+        <button class="btn primary" data-oplaad="20">+ €20</button>
+      </div>
+    </section>
+
+    <!-- Manueel -->
+    <section class="card">
+      <h2>Manueel bedrag</h2>
+      <div class="stack">
+        <input id="manBedrag" type="text" inputmode="decimal" placeholder="Bedrag in €">
+        <input id="manOms" type="text" placeholder="Omschrijving (verplicht bij afboeken)">
+        <div class="row">
+          <button id="manAfBtn" class="btn red">Afboeken</button>
+          <button id="manOpBtn" class="btn green">Opladen</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Wachtrij -->
+    <section id="queueCard" class="card warn hidden">
+      <h2>Nog niet verstuurd</h2>
+      <p class="hint">Deze boekingen zijn bewaard op dit toestel en worden verstuurd zodra er verbinding is.</p>
+      <ul id="queueList" class="list"></ul>
+      <button id="queueRetryBtn" class="btn small">Nu opnieuw proberen</button>
+    </section>
+
+    <!-- Shiftoverzicht -->
+    <section class="card">
+      <div class="scan-head">
+        <h2>Verkoopteller vandaag</h2>
+        <button id="shiftRefreshBtn" class="btn small ghost">↻</button>
+      </div>
+      <table class="shift">
+        <thead><tr><th>Product</th><th>Aantal</th><th>Omzet</th></tr></thead>
+        <tbody id="shiftBody"></tbody>
+      </table>
+      <p id="shiftTotaal" class="shift-totaal"></p>
+      <p id="shiftExtra" class="hint"></p>
+    </section>
+
+    <footer class="foot">
+      <span id="accountNaam"></span> ·
+      <button id="logoutBtn" class="linkbtn">Uitloggen</button>
+    </footer>
+  </main>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
